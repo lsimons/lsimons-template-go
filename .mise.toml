@@ -32,14 +32,20 @@ lockfile = true
 # to review than a per-dependency judgement about which upstreams are
 # trustworthy enough to float.
 #
-# Renovate's mise manager proposes bumps for these pins and mise.lock
-# (after its 7-day minimumReleaseAge, matching `minimum_release_age`
-# above), so read the diff of those PRs like any other.
+# Renovate's mise manager bumps these pins and mise.lock (after its
+# 7-day minimumReleaseAge, matching `minimum_release_age` above). The
+# shared preset auto-merges updates once CI is green, so the 7-day wait
+# and this repo's CI gate are the review; a PR with a red gate stays open
+# for a human.
 [tools]
 # The exact toolchain. Keep equal to go.mod's `toolchain` directive,
-# which is only a minimum. Renovate bumps both (mise and gomod managers),
-# normally in the same grouped PR; check they still match.
-go = "1.27.4"
+# which is only a minimum. Renovate bumps both, but not in the same PR: a
+# Go security fix bumps go.mod's `toolchain` on its own, and this pin
+# follows later in the weekly non-major batch. `mise run lint` therefore
+# fails while they differ, and GOTOOLCHAIN=local below makes a mismatch
+# fail the build instead of silently downloading another toolchain. Fix a
+# one-sided bump by bumping the other side in the same PR.
+go = "1.27.5"
 golangci-lint = "2.15.0"
 gofumpt = "0.12.0"
 # Used by `mise run vulncheck`. Not in mise's registry, so it comes from
@@ -66,6 +72,13 @@ shellcheck = "0.11.0"
 
 [env]
 _.file = { path = ".env", optional = true }
+# Never let the go command fetch a toolchain on its own. Without this,
+# go.mod's `toolchain` line newer than the pinned go above makes `go`
+# download and run that toolchain from the module proxy, bypassing the
+# exact pin, mise.lock's checksums and minimum_release_age. With it, the
+# build fails with "go.mod requires go >= X (running go Y;
+# GOTOOLCHAIN=local)" and the two pins must be brought back in line.
+GOTOOLCHAIN = "local"
 
 # The description deliberately avoids the bare word "temp" + "late":
 # init.py rewrites that word inside .toml files, so a description
@@ -111,9 +124,19 @@ fi
 # gofumpt is a strict superset of gofmt — so `gofmt -l .` can never fail
 # on a tree golangci-lint passes.
 [tasks.lint]
-description = "golangci-lint (incl. gofumpt) + go vet + go mod tidy check + actionlint"
+description = "golangci-lint (incl. gofumpt) + go vet + go mod tidy check + actionlint + go pin check"
 run = [
   "golangci-lint run ./...",
+  # The mise `go` pin and go.mod's `toolchain` must stay equal (see
+  # [tools]). Renovate bumps them in separate PRs, so check it here: a
+  # one-sided bump fails the gate instead of merging quietly.
+  """
+  mise_go=$(sed -n 's/^go = "\\(.*\\)"$/\\1/p' .mise.toml)
+  mod_go=$(sed -n 's/^toolchain go//p' go.mod)
+  if [ -z "$mise_go" ] || [ "$mise_go" != "$mod_go" ]; then
+    echo "go pin mismatch: .mise.toml go = '$mise_go', go.mod toolchain = 'go$mod_go'; make them equal" && exit 1
+  fi
+  """,
   "go vet ./...",
   "go mod tidy -diff",
   "actionlint",

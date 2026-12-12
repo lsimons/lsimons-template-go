@@ -19,7 +19,7 @@ Every repo task lives in `.mise.toml`; `mise tasks` lists them.
 | `mise run init`      | Rename the `template` placeholder to the project name             |
 | `mise run install`   | `go mod download`; may write go.sum                               |
 | `mise run install-frozen` | `go mod download` + verify + fail on a changed lock          |
-| `mise run lint`      | `golangci-lint` (incl. `gofumpt`) + `go vet` + tidy + `actionlint` |
+| `mise run lint`      | `golangci-lint` (incl. `gofumpt`) + `go vet` + tidy + `actionlint` + go pin check |
 | `mise run format`    | `gofumpt -w .`                                                    |
 | `mise run test`      | `go test -race` with a coverage floor                             |
 | `mise run build`     | `go build ./...`                                                  |
@@ -78,14 +78,22 @@ Layout conventions as the project grows: private packages under
 - Pin GitHub Actions to full-length commit SHAs; `zizmor` enforces the
   hash. The trailing `# vX.Y.Z` comment is convention only — check the
   SHA when it matters.
-- Every `.mise.toml` tool is exact-pinned. Renovate proposes the bumps
-  (mise tools, Go modules, go.mod `toolchain`, actions); read the diff.
+- Every `.mise.toml` tool is exact-pinned. Renovate bumps them (mise
+  tools, Go modules, go.mod `toolchain`, actions) and the shared preset
+  auto-merges them once they are 7 days old and CI is green: that wait
+  and this repo's gate are the review, so a check that matters belongs
+  in the gate. A PR with a red gate waits for a human; read that diff.
 - `mise.lock` checksums only cover platforms someone has installed on
   (linux-x64 and macos-arm64 today); `govulncheck` has none on any, being
   authenticated by the Go checksum database. See `.mise.toml`.
 - `.mise.toml`'s `go` entry is the only exact toolchain pin. `go.mod`'s
   `toolchain` is a minimum and its `go` directive the language floor;
   keep `toolchain` equal to `.mise.toml` and bump them together.
+  Renovate does not: a Go security fix bumps go.mod alone, and the mise
+  pin follows in a later batch. `mise run lint` fails while the two
+  differ, and `GOTOOLCHAIN=local` (in `.mise.toml` `[env]`) means the go
+  command never downloads a toolchain to cover the gap: fix a one-sided
+  go bump by bumping the other side in the same PR.
 
 ## Commit Message Convention
 
