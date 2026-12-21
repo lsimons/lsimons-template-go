@@ -46,7 +46,7 @@ lockfile = true
 # fail the build instead of silently downloading another toolchain. Fix a
 # one-sided bump by bumping the other side in the same PR.
 go = "1.27.5"
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 gofumpt = "0.12.0"
 # Used by `mise run vulncheck`. Not in mise's registry, so it comes from
 # the Go module proxy via the `go:` backend, exact-pinned like the rest.
